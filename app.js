@@ -70,6 +70,9 @@ function startModules() {
   require('./trade/mm_orderbook_builder').run();
   require('./trade/mm_liquidity_provider').run();
   require('./trade/mm_price_watcher').run();
+  require('./trade/mm_smart_quoter').run();
+  require('./trade/mm_arbitrage').run();
+  require('./trade/mm_signal_engine').run();
 
   if (config.dev) {
     require('./trade/tests/manual.test').run();

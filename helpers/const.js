@@ -19,7 +19,7 @@ module.exports = {
   DEFAULT_PW_DEVIATION_PERCENT_FOR_DEPTH_PM: 1,
   SOCKET_DATA_VALIDITY_MS: 2000,
   SOCKET_DATA_MAX_HEARTBEAT_INTERVAL_MS: 25000,
-  MM_POLICIES: ['optimal', 'spread', 'orderbook', 'depth', 'wash'],
+  MM_POLICIES: ['optimal', 'spread', 'orderbook', 'depth', 'wash', 'smart'],
   MM_POLICIES_VOLUME: ['optimal', 'spread', 'orderbook', 'wash'],
   MM_POLICIES_REGULAR: ['optimal', 'spread', 'orderbook', 'depth'],
   MM_POLICIES_REGULAR_VOLUME: ['optimal', 'spread', 'orderbook'],

@@ -186,5 +186,61 @@
   },
 
   /** Minimal amount of USDT to confirm buy/sell/fill commands **/
-  "amount_to_confirm_usd": 1000
+  "amount_to_confirm_usd": 1000,
+
+  /**
+    Risk limits for smart quoting and live arbitrage.
+    0 means the engine uses a derived default (or no cap).
+  **/
+  "risk": {
+    "maxInventoryBase": 0,
+    "maxDailyLossQuote": 50,
+    "maxOrderQuote": 100,
+    "maxNotionalQuote": 250,
+    "cooldownMs": 15000
+  },
+
+  /** Inventory-aware two-sided quotes (Avellaneda–Stoikov style). Enable with /enable smart or /start mm smart. **/
+  "smartMm": {
+    "minSpreadPercent": 0.15,
+    "maxSpreadPercent": 2.5,
+    "volatilityLookback": 40,
+    "inventorySkew": 0.6,
+    "requoteThresholdPercent": 0.08,
+    "intervalMs": 4000,
+    "gamma": 0.15
+  },
+
+  /**
+    Cross-exchange + triangular arbitrage.
+    mode in config is the default; /enable arb scan|paper|live overrides it in trade params.
+    Live cross-exchange needs private keys for BOTH venues (home account + arbitrage.accounts).
+  **/
+  "arbitrage": {
+    "mode": "scan",
+    "minNetEdgePercent": 0.35,
+    "maxNotionalQuote": 50,
+    "defaultFeePercent": 0.2,
+    "venues": [],
+    "pairs": [],
+    "triangularQuotes": ["USDT", "BTC", "ETH"],
+    "intervalMs": 8000,
+    "alertCooldownMs": 120000,
+    "fees": {
+      "azbit": 0.2,
+      "p2pb2b": 0.2,
+      "nonkyc": 0.1,
+      "xeggex": 0.1
+    },
+    "accounts": {}
+  },
+
+  /** Order-book imbalance / wall / gap / sweep alerts. On by default. **/
+  "signals": {
+    "imbalanceThreshold": 0.35,
+    "wallSharePercent": 18,
+    "gapPercent": 0.4,
+    "intervalMs": 5000,
+    "alertCooldownMs": 120000
+  }
 }

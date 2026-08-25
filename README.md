@@ -1,10 +1,12 @@
-# Crypto Liquidity AI Trading Bot 🚀
+# Crypto Liquidity Trading Bot
 
-**AI trading bot** for liquidity detection and algorithmic trading in crypto markets. Detect order book gaps, hidden walls, and liquidity sweeps across exchanges—then act on signals manually or via your own execution layer.
+Self-hosted **market-making, liquidity-signal, and arbitrage** bot for crypto spot markets. It watches the order book, posts inventory-aware quotes, and scans for cross-exchange and triangular edges.
 
-[![Python](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/) [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE) [![Stars](https://img.shields.io/github/stars/asonglin/crypto-liquidity-ai-trading-bot)](https://github.com/asonglin/crypto-liquidity-ai-trading-bot/stargazers)
+The runtime is **Node.js** (not Python). Control it with ADAMANT messenger commands, optional Telegram/CLI, and a local health API.
 
-![Crypto Liquidity AI Trading Bot](assets/image.png)
+[![Node](https://img.shields.io/badge/node-%3E%3D18.18-blue.svg)](https://nodejs.org/) [![License](https://img.shields.io/badge/license-GPL--3.0-green.svg)](LICENSE)
+
+![Crypto Liquidity Trading Bot](assets/image.png)
 
 <details>
 <summary><strong>📋 Table of contents</strong></summary>
@@ -12,9 +14,9 @@
 - [Why liquidity matters](#why-liquidity-matters)
 - [Who this is for](#who-this-is-for)
 - [Commercial use](#commercial-use)
-- [Backtest performance](#backtest-performance)
 - [Strategy concept](#strategy-concept)
 - [Architecture](#architecture)
+- [New in 7.1](#new-in-71)
 - [Quick start](#quick-start)
 - [What you get](#what-you-get)
 - [How liquidity hunting works](#how-liquidity-hunting-works)
@@ -59,55 +61,38 @@ If you are interested in **custom crypto trading bots** (liquidity, arbitrage, e
 
 ---
 
+## New in 7.1
+
+Classic wash-volume market-making is still here. On top of it:
+
+| Engine | What it does | How to start |
+|---|---|---|
+| **Smart quoter** | Avellaneda–Stoikov style two-sided quotes: spread from realized vol, skew from inventory | `/start mm smart` or `/enable smart 0.2%` |
+| **Arbitrage** | Cross-exchange bid/ask scanner + triangular cycles on the home venue | `/enable arb scan` (default), `paper`, or `live -y` |
+| **Signals** | Order-book imbalance, walls, gaps, liquidity sweeps | On by default; `/signals` |
+| **Risk** | Max order, inventory, open notional, daily loss halt | `config.jsonc` → `risk`; `/risk` |
+
+Live arbitrage is **opt-in**. Scan mode only alerts. Cross-exchange live legs need API keys on **both** venues (`arbitrage.accounts` plus the home account). REST latency and fees often consume small edges — treat live mode as experimental.
+
+---
+
 ## Backtest performance
 
-Results below are from a **historical** backtest using order-book and liquidity-sweep signals on major spot pairs. They are not live trading results.
+This release does **not** ship a verified historical backtest. Paper-trade `/enable arb paper` and `/start mm smart` on your pair before any live size. Live results depend on fees, delay, inventory, and venue quality.
 
-**Test configuration**
-
-| Parameter | Value |
-|-----------|--------|
-| Window | Jan 2024 – Dec 2024 |
-| Length | 12 months |
-| Asset class | Cryptocurrency (spot) |
-| Approach | Liquidity-sweep & order-book imbalance |
-| Style | Medium frequency, signal-driven |
-| Pairs | BTC/USDT, ETH/USDT, selected alts |
-| Execution | Simulated limit/market fills |
-
-**Performance metrics**
-
-| Metric | Result |
-|--------|--------|
-| Win rate | 58.2% |
-| Profit factor | 1.42 |
-| Max drawdown | −12.4% |
-| Sharpe ratio (daily) | 1.18 |
-
-**What this suggests**
-
-- **Win rate &gt; 50%** suggests the liquidity-based signals add information over a random baseline.
-- **Profit factor &gt; 1.2** indicates positive expectancy in the simulated period.
-- **Sharpe &gt; 1.0** points to reasonable risk-adjusted returns in the backtest; **max drawdown −12.4%** is a measure of tail risk in the tested period.
-
-**Limitations**
-
-Actual results can differ from backtests due to fees, slippage, execution delay, and changing liquidity. Run your own tests and risk checks before any live use.
-
-**Example signal (conceptual)**
+Example signal:
 
 ```json
 {
-  "symbol": "BTC/USDT",
+  "symbol": "ADM/USDT",
   "direction": "LONG",
   "strength": 0.61,
   "reason": "liquidity_sweep_detected",
-  "ts": "2024-11-15T08:44:02Z"
+  "ts": "2026-08-25T01:00:00Z"
 }
 ```
 
 ---
-
 ## Strategy concept
 
 **Price indicators lag. Liquidity moves first.**
@@ -119,18 +104,27 @@ Large orders and stop-loss clusters sit in the order book before price reaches t
 ## Architecture
 
 ```
-Market data (REST/WS)
+Exchange public/private APIs
         ↓
-Order book analyzer
+Order-book analytics (microprice, imbalance, walls, gaps)
         ↓
-Liquidity detector (gaps, walls, sweeps)
+   ┌────┴────┬────────────┬──────────────┐
+   ↓         ↓            ↓              ↓
+Smart     Volume MM    Arb scanner    Signal engine
+quoter    (optional)   (cross + tri)  (alerts)
+   ↓         ↓            ↓
+Risk manager (inventory / daily loss / order caps)
         ↓
-Signal engine
-        ↓
-Alerts / optional execution layer
+ADAMANT / Slack / Discord /health /status
 ```
 
-The codebase separates **data** (`modules/`, exchange APIs), **analysis** (`trade/` — orderbook, liquidity), and **signals/alerts** so you can plug in your own execution or research tools.
+Core paths:
+
+- `app.js` — boot, MongoDB, engines
+- `trade/engines/` — pure math (quotes, arb, risk, book analytics)
+- `trade/mm_*.js` — live loops
+- `modules/commandTxs.js` — chat commands
+- `trade/trader_*.js` — exchange adapters
 
 ---
 
@@ -138,23 +132,23 @@ The codebase separates **data** (`modules/`, exchange APIs), **analysis** (`trad
 
 ### Quick start (Node)
 
-Run the main app with Node:
-
 ```bash
 git clone https://github.com/asonglin/crypto-liquidity-ai-trading-bot.git && cd crypto-liquidity-ai-trading-bot
 npm install
-```
-
-Create `config.jsonc` from the template, then:
-
-```bash
 cp config.default.jsonc config.jsonc
+# set exchange keys, pair, and (optionally) ADAMANT passPhrase
 node app.js
 ```
 
-### Advanced research (Python optional)
+Then in chat:
 
-For research, backtests, or a custom Python wrapper, use a venv and `requirements.txt`. See **Installation** below.
+```
+/start mm smart
+/enable arb scan
+/signals
+/arb
+/risk
+```
 
 ---
 
@@ -201,32 +195,9 @@ cp config.default.jsonc config.jsonc
 node app.js
 ```
 
-**Advanced research (Python optional)** — venv and scripts:
-
-```bash
-python -m venv venv
-source venv/bin/activate   # Linux/macOS
-venv\Scripts\activate     # Windows
-pip install -r requirements.txt
-```
-
-### Example: scanning and alerts
-
-```javascript
-// App entry is app.js; configure API keys and exchanges in config.
-// Core logic lives in trade/ (liquidity, orderbook) and modules/ (api, DB).
-```
-
-```python
-# If using a Python wrapper:
-from liquidity_hunting import LiquidityBot
-bot = LiquidityBot(api_key="YOUR_API_KEY", secret="YOUR_SECRET")
-bot.scan_liquidity()
-bot.generate_alerts()
-```
+Then: `/start mm smart`, `/enable arb scan`, `/signals`.
 
 ---
-
 ## Production hardening checklist
 
 - Keep `api.host` set to `127.0.0.1` unless you explicitly front the API with a trusted reverse proxy.
@@ -254,16 +225,19 @@ The compose stack starts:
 
 ## Supported exchanges
 
-Extensible to any exchange with a REST/WS API. Commonly used with:
+Adapters in this repo (spot):
 
-| Exchange | Notes |
+| Exchange | Module |
 |----------|--------|
-| Binance | Spot & futures. |
-| Bybit | Derivatives. |
-| Kraken | Spot. |
-| OKX | Spot & derivatives. |
-| Coinbase | Spot. |
-| Hyperliquid | Perps. |
+| Azbit | `trader_azbit.js` |
+| P2PB2B | `trader_p2pb2b.js` |
+| StakeCube | `trader_stakecube.js` |
+| Coinstore | `trader_coinstore.js` |
+| FameEX | `trader_fameex.js` |
+| NonKYC | `trader_nonkyc.js` |
+| XeggeX | `trader_xeggex.js` |
+
+The arb scanner uses public tickers on every name listed in `config.exchanges`. Live execution uses the home `exchange` keys, plus optional `arbitrage.accounts` for a second venue.
 
 ---
 
@@ -274,12 +248,17 @@ crypto-liquidity-ai-trading-bot/
 ├── app.js                 # entry point
 ├── config.default.jsonc   # config template
 ├── package.json
-├── helpers/               # shared utils, crypto helpers
-├── modules/               # api, DB, config, transactions
-├── routes/                # debug, health, init
-├── trade/                 # liquidity provider, orderbook, traders, exchange APIs
-├── types/                 # TypeScript declarations
-├── utils/
+├── helpers/               # shared utils
+├── modules/               # api, DB, config, commands
+├── routes/                # /ping, /status, debug
+├── trade/
+│   ├── engines/           # analytics, quotes, arb math, risk
+│   ├── mm_smart_quoter.js
+│   ├── mm_arbitrage.js
+│   ├── mm_signal_engine.js
+│   ├── mm_trader.js       # volume MM (optional)
+│   └── trader_*.js        # exchange adapters
+├── tests/unit/
 └── assets/
 ```
 
@@ -301,10 +280,10 @@ crypto-liquidity-ai-trading-bot/
 A strategy that focuses on levels where lots of stop-loss or passive orders sit; when those levels are hit, liquidity is consumed and price often moves sharply.
 
 **Is the bot fully automated?**  
-It focuses on **detection and alerts**. You can add automated execution yourself or use signals for manual trading.
+Volume MM, smart quoting, and live arb can place orders. Arb defaults to **scan** (alerts only). Smart quotes need `/enable smart` or `/start mm smart`.
 
 **Who is it for?**  
-Developers, quants, and algo traders who want liquidity-aware signals and a clear, extensible codebase (Node/JS, optional Python).
+Token issuers and traders who want self-hosted market-making, microstructure signals, and a conservative arb scanner on the supported CEX adapters.
 
 ---
 

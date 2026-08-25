@@ -297,6 +297,9 @@ function start(params) {
 
     tradeParams.mm_isActive = true;
     tradeParams.mm_Policy = policy;
+    if (policy === 'smart') {
+      tradeParams.mm_isSmartActive = true;
+    }
 
     const notesStringMsg = ' Check enabled options with the */params* command.';
 
@@ -386,6 +389,18 @@ function validateFeature(feature, action) {
       description: 'price watching',
       perpetual: false,
     },
+    smart: {
+      description: 'inventory-aware smart quoting',
+      perpetual: true,
+    },
+    arb: {
+      description: 'cross-exchange and triangular arbitrage',
+      perpetual: false,
+    },
+    sig: {
+      description: 'liquidity signals (imbalance, walls, sweeps)',
+      perpetual: true,
+    },
   };
 
   // Check if feature exists and get its description
@@ -423,7 +438,7 @@ function validateFeature(feature, action) {
  * @returns {CommandReply}
  */
 async function enable(params, _, isWebApi = false) {
-  let msgNotify; let msgSendBack; let infoString; let infoStringSendBack = ''; let optionsString;
+  let msgNotify; let msgSendBack; let infoString = ''; let infoStringSendBack = ''; let optionsString;
 
   try {
     // Parse parameters
@@ -984,12 +999,52 @@ async function enable(params, _, isWebApi = false) {
         };
       }
 
-    } // type === "pw"
+    } else if (type === 'smart') {
+      const spreadParam = params[1];
+      if (spreadParam && spreadParam.slice(-1) === '%') {
+        const value = +spreadParam.slice(0, -1);
+        if (!utils.isPositiveNumber(value) || value > 10) {
+          return formSendBackMessage('Set a min spread like */enable smart 0.2%*.');
+        }
+        tradeParams.mm_smartMinSpreadPercent = value;
+      }
+
+      const sizeParam = +params[2];
+      if (utils.isPositiveNumber(sizeParam)) {
+        tradeParams.mm_smartOrderQuote = sizeParam;
+      }
+
+      tradeParams.mm_isSmartActive = true;
+      optionsString = 'Smart inventory-aware quoting';
+      infoString = ` with min spread _${tradeParams.mm_smartMinSpreadPercent || 0.15}%_`;
+    } else if (type === 'arb') {
+      const mode = (params[1] || 'scan').toLowerCase();
+      if (!['scan', 'paper', 'live'].includes(mode)) {
+        return formSendBackMessage('Use */enable arb scan*, */enable arb paper*, or */enable arb live -y*.');
+      }
+
+      if (mode === 'live') {
+        const confirmed = ['-y', '-Y'].includes(params[params.length - 1]);
+        if (!confirmed) {
+          setPendingConfirmation('/enable arb live -y');
+          return formSendBackMessage('Live arbitrage places real orders across venues or triangular hops. Fees, delay, and partial fills can erase the edge. Confirm with **/y**.');
+        }
+      }
+
+      tradeParams.mm_isArbActive = true;
+      tradeParams.mm_arbMode = mode;
+      optionsString = `Arbitrage (${mode})`;
+      infoString = mode === 'scan' ? ' — alerts only, no orders' : '';
+    } else if (type === 'sig') {
+      tradeParams.mm_isSignalsActive = true;
+      optionsString = 'Liquidity signals';
+    }
 
     msgNotify = `${config.notifyName} enabled ${optionsString} for ${pair}${infoString}.`;
     msgSendBack = `${optionsString} is enabled for ${pair}${infoString}.${infoStringSendBack}`;
 
-    if (!tradeParams.mm_isActive) {
+    const independentFeature = ['smart', 'arb', 'sig'].includes(type);
+    if (!independentFeature && !tradeParams.mm_isActive) {
       msgNotify += ` Market-making and ${optionsString} are not started yet.`;
       msgSendBack += ` To start market-making and ${optionsString}, type */start mm*.`;
     }
@@ -1050,6 +1105,15 @@ function disable(params) {
       const pw = require('../trade/mm_price_watcher');
       pw.savePw('User /disable pw command');
       optionsString = 'Price watching';
+    } else if (type === 'smart') {
+      tradeParams.mm_isSmartActive = false;
+      optionsString = 'Smart quoting';
+    } else if (type === 'arb') {
+      tradeParams.mm_isArbActive = false;
+      optionsString = 'Arbitrage';
+    } else if (type === 'sig') {
+      tradeParams.mm_isSignalsActive = false;
+      optionsString = 'Liquidity signals';
     }
 
     const action = pauseActivated ? 'paused' : 'disabled';
@@ -1893,8 +1957,16 @@ function help(_, __, commandFix) {
   };
 
   let output = `I am **online** and set to trade on ${config.defaultPair} ${marketType} on ${config.exchangeName}.${twoKeysInfo}`;
-  output += '\nI do market-making, trade, and provide market information and statistics.';
-  output += ' See the command reference on https://marketmaking.app/cex-mm/command-reference.';
+  output += '\nI do market-making, inventory-aware quoting, liquidity signals, and arbitrage scans.';
+  output += '\n\nUseful commands:';
+  output += '\n**/start mm smart** — inventory-aware two-sided quotes (no wash volume)';
+  output += '\n**/enable smart 0.2%** — turn smart quoting on with a min spread';
+  output += '\n**/enable arb scan** — cross-exchange + triangular scanner (alerts only)';
+  output += '\n**/enable arb paper** — log simulated arb fills';
+  output += '\n**/enable arb live -y** — place real arb orders (needs keys + risk limits)';
+  output += '\n**/arb**, **/signals**, **/risk** — latest engine snapshots';
+  output += '\n**/params** — full trade settings';
+  output += '\nSee also https://marketmaking.app/cex-mm/command-reference.';
   output += '\n\nSome parameters:';
   output += utils.codeBlock(JSON.stringify(configParams, null, 2));
   output += 'Happy trading!';
@@ -3788,6 +3860,37 @@ async function ticker(params) {
   }
 }
 
+function arb() {
+  const runtimeState = require('../trade/engines/runtimeState');
+  const snapshot = runtimeState.getStatus().arb;
+  let output = 'Arbitrage scanner snapshot. Enable with */enable arb scan* (alerts), */enable arb paper*, or */enable arb live -y*.';
+  output += utils.codeBlock(JSON.stringify(snapshot, null, 2));
+  return formSendBackMessage(output);
+}
+
+function signals() {
+  const runtimeState = require('../trade/engines/runtimeState');
+  const snapshot = runtimeState.getStatus().signals;
+  let output = 'Latest liquidity signals (imbalance, walls, gaps, sweeps). Toggle with */enable sig* / */disable sig*.';
+  output += utils.codeBlock(JSON.stringify(snapshot, null, 2));
+  return formSendBackMessage(output);
+}
+
+function risk() {
+  const botRisk = require('../trade/engines/botRisk');
+  let output = 'Risk limits and daily PnL. Halt with a daily-loss cap in `config.jsonc` → `risk`.';
+  output += utils.codeBlock(JSON.stringify(botRisk.snapshot(), null, 2));
+  return formSendBackMessage(output);
+}
+
+function smart() {
+  const runtimeState = require('../trade/engines/runtimeState');
+  const snapshot = runtimeState.getStatus().smart;
+  let output = 'Smart quoter snapshot. Start with */start mm smart* or */enable smart 0.2%*.';
+  output += utils.codeBlock(JSON.stringify(snapshot, null, 2));
+  return formSendBackMessage(output);
+}
+
 const aliases = {
   // Balances for all bots
   rbalances: () => ('/remote balances all'),
@@ -3822,6 +3925,9 @@ const aliases = {
   position: (params) => (`/positions ${params.join(' ')}`),
   pp: (params) => (`/positions ${params.join(' ')}`),
   p: (params) => (`/positions ${params.join(' ')}`),
+
+  sq: (params) => (`/enable smart ${params.join(' ')}`),
+  a: () => ('/arb'),
 };
 
 const commands = {
@@ -3857,6 +3963,10 @@ const commands = {
   orderbook,
   trades,
   ticker,
+  arb,
+  signals,
+  risk,
+  smart,
 };
 
 module.exports.commands = commands;

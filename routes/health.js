@@ -14,4 +14,16 @@ router.get('/ping', (req, res) => {
   });
 });
 
+router.get('/status', (req, res) => {
+  const runtimeState = require('../trade/engines/runtimeState');
+  const dbReady = Boolean(db.db);
+
+  res.status(dbReady ? 200 : 503).send({
+    ok: dbReady,
+    timestamp: Date.now(),
+    dbReady,
+    engines: runtimeState.getStatus(),
+  });
+});
+
 module.exports = router;

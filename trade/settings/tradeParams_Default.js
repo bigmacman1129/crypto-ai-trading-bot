@@ -23,4 +23,10 @@ module.exports = {
   'mm_priceWatcherSource': '#',
   'mm_priceWatcherSourcePolicy': 'smart',
   'mm_priceWatcherAction': 'fill',
+  'mm_isSmartActive': false,
+  'mm_smartMinSpreadPercent': 0.15,
+  'mm_smartOrderQuote': 0,
+  'mm_isArbActive': false,
+  'mm_arbMode': 'scan',
+  'mm_isSignalsActive': true,
 };

@@ -36,6 +36,8 @@ module.exports = {
     ob: 'Dynamic order book',
     liq: 'Liquidity',
     pw: 'Price watcher',
+    sq: 'Smart quotes',
+    arb: 'Arbitrage',
     man: 'Manual', // manually placed order with /fill, /buy, /sell, /make price commands
     all: 'All types',
     // unk: unknown order (not in the local bot's database)

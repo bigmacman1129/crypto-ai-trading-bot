@@ -1,7 +1,7 @@
 {
   "name": "adamant-tradebot",
-  "version": "7.0.1",
-  "description": "ADAMANT's self-hosted market-making bot for crypto projects & token issuers. Volume, spread, liquidity, price ranges, and dynamic order books.",
+  "version": "7.1.0",
+  "description": "Self-hosted crypto market-making bot with inventory-aware quoting, liquidity signals, and cross-exchange / triangular arbitrage.",
   "main": "index.js",
   "scripts": {
     "lint": "npx eslint -f visualstudio .",
